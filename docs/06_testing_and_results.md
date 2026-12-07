@@ -1,6 +1,6 @@
 # 06. 테스트 및 결과
 
-> **현재 상태** — 보드·앱 동시 촬영 영상(GIF)으로 R1~R3, R4(스위치), R5, R6, R8, R9를 확인했습니다. 엔코더(R4), DAC 출력 전압(R7), 멀티미터 실측은 아직입니다. 증거(사진·영상·로그)가 없는 항목은 성공으로 적지 않았습니다.
+> **현재 상태** — 보드·앱 동시 촬영 영상(GIF)으로 R1~R3, R4(스위치), R5, R6, R8, R9를 확인했고, 2026-12-07에 E5V·DAC 출력(R7) 멀티미터 실측, R 패킷 로그, 레지스터 값(ST-LINK)을 추가했습니다. 엔코더(R4)는 아직입니다. 증거(사진·영상·로그)가 없는 항목은 성공으로 적지 않았습니다.
 >
 > 표시: **[실측]** 보드에서 측정·관찰 / **[계산]** 설정값으로 계산 / **[예정]** 아직 측정 안 함
 
@@ -16,9 +16,9 @@
 | R4 | R: 엔코더·스위치 | 엔코더 돌리기, SW 누르기 | 카운트 증감, 스위치 상태 0/1 | [실측] 스위치: SW1~SW4 누름 → 앱 아이콘 켜짐 · [예정] 엔코더 (영상에 없음) | [r_sync.gif](images/readme/r_sync.gif) ⑤ |
 | R5 | W: RGB LED | 앱 컬러 휠로 색 바꾸기 | 지정한 색으로 바뀜 | [실측] RGB 색 제어 확인 (2026-11-20, 05 문서 1-2절 수정 후) | [w_sync.gif](images/readme/w_sync.gif) ③ |
 | R6 | W: 서보 | −90°, 0°, 90° 전송 | 세 위치로 이동 | [실측] 90 → −90 → 0 전송에 따라 회전 | [w_sync.gif](images/readme/w_sync.gif) ① |
-| R7 | W: DAC | 0, 2048, 4095 전송 | VOUT ≈ 0 V / E5V의 절반 / E5V | [예정] | 멀티미터 사진 |
+| R7 | W: DAC | 0, 2095, 4095 전송 (P1에 부하 없이) | VOUT ≈ E5V × 값 / 4096 | [실측] E5V 4.775 V 기준 **0.008 / 2.460 / 4.771 V** (계산 0 / 2.442 / 4.774 V, 차이 1 % 이내) | [3절](#3-실측-결과와-남은-항목) 멀티미터 사진 |
 | R8 | W: CLCD | 1줄·2줄 문자열 전송 | 보낸 문자열 그대로 표시 | [실측] `test1`·`test2`, 16글자 `abcdefghijklmnop` 표시 (05 문서 1-1절 수정 후) | [w_sync.gif](images/readme/w_sync.gif) ②, [w_packet_log.gif](images/readme/w_packet_log.gif) ③④ |
-| R9 | 패킷 형식 | Tera Term 로그 | 16진수 덤프와 `STX_OK`~`ETX_OK` | [실측] W 패킷 4종(서보·DAC·CLCD1·CLCD2) 모든 필드 OK | [w_packet_log.gif](images/readme/w_packet_log.gif) |
+| R9 | 패킷 형식 | Tera Term 로그 | 16진수 덤프와 `STX_OK`~`ETX_OK` | [실측] W 패킷 4종(서보·DAC·CLCD1·CLCD2) 모든 필드 OK · R 패킷 7종 50 ms 간격 (`R_LOG` 빌드) | [w_packet_log.gif](images/readme/w_packet_log.gif), [R 로그](logs/r_packet_log_2026-12-07.txt) |
 
 ---
 
@@ -48,17 +48,48 @@
 | I2C1 | 400 kHz | [계산] |
 | HDC1080 변환 | 12.85 ms (온도 6.35 + 습도 6.50) | HDC1080 데이터시트 p.5 |
 
-**레지스터 확인 [예정]:** 디버거 SFR 뷰로 `TIM4->CCER`(CC2P = 1, 극성 LOW), `TIM3->CR1`(CMS = 11), `SPI2->CR1`(CPHA = 1, BR = ÷32), `USART1->BRR`, `ADC1->SQR3` / `SMPR2`, `DMA1_Channel1->CCR`(CIRC = 1)를 캡처하면 설정이 하드웨어에 들어간 것을 증명할 수 있습니다.
+**레지스터 확인 [실측] (2026-12-07):** 펌웨어 동작 중 ST-LINK로 레지스터를 직접 읽었습니다 (STM32CubeProgrammer CLI, SWD hot-plug 읽기, 주소는 `stm32f103xb.h`의 BASE 정의 기준). 원본 값: [logs/sfr_dump_stlink_2026-12-07.txt](logs/sfr_dump_stlink_2026-12-07.txt)
+
+| 레지스터 | 읽은 값 | 의미 | 설정 의도와 비교 |
+|---|---|---|---|
+| TIM2 PSC / ARR | `0x3F` / `0x3E7` | 64 MHz ÷ 64 ÷ 1000 = 1 kHz | ✅ 1 ms 인터럽트 (DIER UIE = 1) |
+| TIM3 CR1 | `0xE1` | CMS = 11, ARPE, CEN | ✅ center-aligned |
+| TIM3 PSC / ARR / CCER | `0x3F` / `0xFF` / `0x111` | 1 MHz ÷ (2 × 255) ≈ 1.96 kHz, CH1~3 출력 | ✅ RGB PWM 1.96 kHz |
+| TIM4 CCER | `0x30` | CC2E = 1, **CC2P = 1** | ✅ 극성 LOW (NPN 반전 보정) |
+| TIM4 PSC / ARR / CCR2 | `0x3F` / `0x4E1F` / `0x5DC` | 1 MHz, 20 ms 주기, 펄스 1500 µs | ✅ 서보 50 Hz |
+| SPI2 CR1 | `0x365` | CPHA = 1, CPOL = 0, MSTR, BR = 100(÷32), SSM·SSI, SPE | ✅ Mode 1, 1 MHz |
+| USART1 BRR / CR1 | `0x1A0B` / `0x202C` | 64 MHz ÷ (16 × 416.69) ≈ 9600 bps, UE·TE·RE·RXNEIE | ✅ HM-10 9600, 수신 인터럽트 |
+| ADC1 CR1 / CR2 | `0x100` / `0x1E0103` | SCAN, ADON·CONT·DMA, SWSTART | ✅ 연속 변환 + DMA |
+| ADC1 SMPR2 / SQR1 / SQR3 | `0x703F` / `0x200000` / `0x1020` | CH0·1·4 = 239.5 사이클, 변환 3개, 순서 CH0 → CH1 → CH4 | ✅ 가변저항 → 조도 → TC1047 |
+| DMA1 Ch1 CCR / CPAR | `0x5AF` / `0x4001244C` | EN, TC·HT·TE 인터럽트, **CIRC = 1**, MINC, 16 → 16비트, 주소 = ADC1→DR | ✅ ADC + DMA circular |
+| AFIO MAPR | `0x02000C02` | I2C1 remap(PB8/PB9), TIM3 full remap(PC6~), SWD만 사용 | ✅ 핀 할당표와 같음 |
+
+**R 패킷 로그 [실측] (2026-12-07):** `R_LOG`를 1로 바꾼 빌드로 USART2를 4초 동안 받아 R 패킷 **79개**(약 50 ms마다 1개)를 확인했습니다. 장치는 V → P → T → I → R → L → E 순서로 돌고, 예를 들어 `02 52 54 04 00 2B BB 41 03`은 STX · 'R' · TC1047 · 길이 4 · float 23.40 °C · ETX입니다. 측정 후 원래 펌웨어(`R_LOG 0`)로 되돌렸습니다. 원본 로그: [logs/r_packet_log_2026-12-07.txt](logs/r_packet_log_2026-12-07.txt)
 
 ---
 
-## 3. 실측 계획
+## 3. 실측 결과와 남은 항목
+
+**멀티미터 실측 (2026-12-07, USB + DC 어댑터 전원)**
+
+| 항목 | 측정 위치 | 결과 | 계산 (E5V × 값 / 4096) |
+|---|---|---|---|
+| E5V 전압 | TP4(GND) – D3 애노드 (EVB 회로도 p.1, p.2) | **4.775 V** | — |
+| DAC 0 | TP1(GND) – TP2(VOUT) (EVB 회로도 p.2) | 0.008 V | 0 V |
+| DAC 2095 | 〃 | **2.460 V** | 2.442 V |
+| DAC 4095 | 〃 | **4.771 V** | 4.774 V |
+
+| DAC 2095 → 2.460 V | DAC 4095 → 4.771 V |
+|:---:|:---:|
+| <img src="images/testing/dac_2095_2v460.jpg" width="240"> | <img src="images/testing/dac_4095_4v771.jpg" width="240"> |
+
+- DAC 출력은 **E5V 기준식**과 1 % 안에서 맞습니다 (DAC7512 데이터시트 p.11: 기준 전압 = VDD). 코드의 `DAC_V = data × 3.3 / 4096`로 계산하면 4095일 때 3.30 V로 기록되어 **실제(4.771 V)의 약 69 %**입니다 → [05 문서](05_troubleshooting.md) 이슈 6의 실측 근거.
+- 주의: P1 단자에 LED를 꽂은 채로 재면 LED가 출력을 붙잡아 2095 → 1.845 V, 4095 → 1.924 V로 나왔습니다. DAC 출력 확인은 P1에 부하가 없는 상태에서 합니다.
+
+**남은 항목**
 
 | 항목 | 방법 | 기대값 |
 |---|---|---|
-| E5V 전압 | EVB의 E5V–GND를 멀티미터로 | 약 5 V |
-| DAC 출력 | 앱에서 2048 전송 → P1 단자(TP1–TP2) 전압 | E5V ÷ 2 |
-| DAC 출력 | 4095 전송 | 약 E5V |
 | 엔코더 | 돌리기·누르기 영상 (앱 R 화면과 함께) | 카운트 증감, 누르면 0 |
 | HDC1080 히터 영향 | 히터를 끈 뒤(05 이슈 9) 같은 시점의 TC1047·HDC1080 온도 비교 | 차이가 줄면 히터 영향 |
 | HDC1080 풀업 | 전원 끄고 모듈 SCL–3V3 저항 | 수 kΩ (없으면 개방) |

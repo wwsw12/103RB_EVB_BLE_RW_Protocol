@@ -68,6 +68,8 @@
 | `M` | RGB LED | W | 3 | 0~255 × 3 |
 | `1` / `2` | CLCD 1줄 / 2줄 | W | 16 | 문자열 |
 
+→ 실측: R 패킷 7종이 50 ms 간격으로 나가는 USART2 로그, 동작 중 ST-LINK로 읽은 레지스터 값(TIM·SPI·USART·ADC·DMA), E5V 4.775 V · DAC 4095 → 4.771 V: [06_testing_and_results.md](docs/06_testing_and_results.md)
+
 → 주변장치 설정(클럭, 타이머, UART, ADC+DMA): [03_cubemx_configuration.md](docs/03_cubemx_configuration.md)
 
 → 패킷 조립·해석 코드, 장치별 변환식: [04_firmware_implementation.md](docs/04_firmware_implementation.md)
